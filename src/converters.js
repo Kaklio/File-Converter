@@ -4,6 +4,7 @@ import TurndownService from "turndown";
 import JSZip from "jszip";
 import { FORMATS } from "../shared/detect.js";
 import { imagesToPdf, renderHtmlToPdf, textToPdf, htmlToText, wrapDocument, escapeHtml } from "./pdf.js";
+import { docxToPdf } from "./docx.js";
 
 const IMAGE_ENTRY_RE = /\.(png|jpe?g|webp|bmp|gif)$/i;
 const CHUNK = 64 * 1024;
@@ -150,6 +151,9 @@ async function docxToHtml(file) {
 
 async function docxConvert(file, outFmt, onProgress) {
   const title = titleOf(file);
+  if (outFmt === "pdf") {
+    return docxToPdf(file, (p) => onProgress(0.55 + 0.45 * p));
+  }
   if (outFmt === "txt") {
     onProgress(0.3);
     const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
@@ -164,9 +168,6 @@ async function docxConvert(file, outFmt, onProgress) {
   }
   if (outFmt === "md") {
     return blobFromText(turndown(html) + "\n", "text/markdown; charset=utf-8");
-  }
-  if (outFmt === "pdf") {
-    return renderHtmlToPdf(html, (p) => onProgress(0.55 + 0.45 * p));
   }
   throw new Error(`Unsupported docx output: ${outFmt}`);
 }

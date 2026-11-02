@@ -74,7 +74,7 @@ export async function getVideoInfo(url) {
     "--no-playlist",
     "--skip-download",
     "--js-runtimes", "bun",
-    "--print", "%(title)s\t%(duration)s\t%(uploader)s\t%(is_live)s",
+    "--print", "%(title)s\t%(duration)s\t%(uploader)s\t%(is_live)s\t%(thumbnail)s",
     url,
   ]);
   if (code !== 0) throw new Error(cleanError(err || out));
@@ -86,13 +86,14 @@ export async function getVideoInfo(url) {
     .find((l) => l.includes("\t"));
   if (!line) throw new Error("Could not read video metadata");
 
-  const [title, duration, uploader, isLive] = line.split("\t");
+  const [title, duration, uploader, isLive, thumbnail] = line.split("\t");
   if (String(isLive).toLowerCase() === "true") throw new Error("Live streams aren't supported");
 
   return {
     title: safeTitle(title, "video"),
     duration: Number(duration) > 0 ? Number(duration) : null,
     uploader: uploader?.trim() || null,
+    thumbnail: /^https?:\/\//i.test(thumbnail?.trim() || "") ? thumbnail.trim() : null,
   };
 }
 

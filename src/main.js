@@ -42,6 +42,14 @@ const state = {
 };
 
 const CATEGORY_ORDER = ["video", "audio", "image", "document", "text", "archive"];
+const CATEGORY_LABEL = {
+  video: "Video",
+  audio: "Audio",
+  image: "Image",
+  document: "Document",
+  text: "Text",
+  archive: "Archive",
+};
 
 // ---------- utils ----------
 
@@ -158,6 +166,7 @@ async function addYouTubeLink() {
     title: null,
     duration: null,
     uploader: null,
+    thumbnail: null,
     pending: true,
     infoError: null,
     head: new Uint8Array(0),
@@ -180,6 +189,7 @@ async function addYouTubeLink() {
     item.title = data.title || null;
     item.duration = data.duration || null;
     item.uploader = data.uploader || null;
+    item.thumbnail = data.thumbnail || null;
   } catch (err) {
     item.infoError = String(err?.message || err);
   } finally {
@@ -213,7 +223,7 @@ function buildInputOptions(selected) {
   frag.appendChild(placeholder);
   for (const cat of CATEGORY_ORDER) {
     const group = document.createElement("optgroup");
-    group.label = cat[0].toUpperCase() + cat.slice(1);
+    group.label = CATEGORY_LABEL[cat] || cat;
     for (const [key, def] of Object.entries(FORMATS)) {
       if (def.category !== cat) continue;
       const opt = document.createElement("option");
@@ -244,11 +254,24 @@ function buildOutputOptions(item) {
     select.disabled = true;
     return select;
   }
+  const byCategory = new Map();
   for (const key of outputs) {
-    const opt = document.createElement("option");
-    opt.value = key;
-    opt.textContent = FORMATS[key].label;
-    select.appendChild(opt);
+    const cat = FORMATS[key]?.category || "other";
+    if (!byCategory.has(cat)) byCategory.set(cat, []);
+    byCategory.get(cat).push(key);
+  }
+  for (const cat of CATEGORY_ORDER) {
+    const keys = byCategory.get(cat);
+    if (!keys) continue;
+    const group = document.createElement("optgroup");
+    group.label = CATEGORY_LABEL[cat] || cat;
+    for (const key of keys) {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = FORMATS[key].label;
+      group.appendChild(opt);
+    }
+    select.appendChild(group);
   }
   select.value = outputs.includes(item.outputFmt) ? item.outputFmt : outputs[0];
   item.outputFmt = select.value;
@@ -263,8 +286,27 @@ function updateRow(item) {
   const err = row.querySelector(".row-error");
 
   if (item.kind === "youtube") {
-    badge.textContent = "YT";
     badge.className = "type-badge youtube";
+    badge.replaceChildren();
+    if (item.thumbnail) {
+      badge.classList.add("has-thumb");
+      const img = document.createElement("img");
+      img.src = item.thumbnail;
+      img.alt = "";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener(
+        "error",
+        () => {
+          badge.classList.remove("has-thumb");
+          badge.textContent = "YT";
+        },
+        { once: true }
+      );
+      badge.append(img);
+    } else {
+      badge.textContent = "YT";
+    }
     const name = row.querySelector(".file-name");
     if (name) name.textContent = item.title || item.url;
     const bits = [item.duration ? fmtDuration(item.duration) : null, item.uploader, item.pending ? "fetching info…" : null].filter(Boolean);
@@ -289,6 +331,28 @@ function updateRow(item) {
     row.classList.remove("invalid");
     err.hidden = true;
   }
+  updateConvNote(item);
+}
+
+function inputCategory(item) {
+  if (item.kind === "youtube") return "video";
+  return FORMATS[item.inputFmt]?.category || null;
+}
+
+function updateConvNote(item) {
+  const arrow = item.el?.querySelector(".arrow");
+  if (!arrow) return;
+  const from = inputCategory(item);
+  const to = FORMATS[item.outputFmt]?.category || null;
+  if (!from || !to) {
+    arrow.textContent = "→";
+    arrow.title = "";
+    arrow.classList.remove("conv");
+    return;
+  }
+  arrow.textContent = `${CATEGORY_LABEL[from] || from} → ${CATEGORY_LABEL[to] || to}`;
+  arrow.title = `Convert ${from} to ${to}`;
+  arrow.classList.add("conv");
 }
 
 function formatShort(key) {
@@ -373,6 +437,7 @@ function renderAll() {
 function wireOutput(item, select) {
   select.addEventListener("change", () => {
     item.outputFmt = select.value;
+    updateConvNote(item);
     updateActions();
   });
 }

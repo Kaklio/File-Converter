@@ -132,7 +132,11 @@ try {
   dl = await convertAndDownload(60000);
   if (!magic(head(dl.dest), 0x25, 0x50, 0x44, 0x46)) throw new Error("not a pdf");
   if (fs.statSync(dl.dest).size < 1000) throw new Error("pdf too small");
-  pass(`docx -> pdf (${fs.statSync(dl.dest).size} bytes)`);
+  const pdfText = fs.readFileSync(dl.dest).toString("latin1");
+  const pdfPages = (pdfText.match(/\/Type\s*\/Page[^s]/g) || []).length;
+  if (pdfPages !== 1) throw new Error(`docx pdf pages=${pdfPages}`);
+  if (!/\/MediaBox \[\s*0 0 595\.\d+ 841\.\d+\s*\]/.test(pdfText)) throw new Error("docx pdf is not A4");
+  pass(`docx -> pdf (${fs.statSync(dl.dest).size} bytes, A4)`);
 
   // ---------- 8. docx -> md ----------
   await reset();

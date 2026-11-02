@@ -221,6 +221,19 @@ code {
 .type-badge.archive { color: #f0abfc; background: rgba(240, 171, 252, 0.1); border-color: rgba(240, 171, 252, 0.28); }
 .type-badge.document { color: #67e8f9; background: rgba(103, 232, 249, 0.1); border-color: rgba(103, 232, 249, 0.28); }
 .type-badge.youtube { color: #ff6b6b; background: rgba(255, 107, 107, 0.12); border-color: rgba(255, 107, 107, 0.35); }
+.type-badge.youtube.has-thumb {
+  padding: 0;
+  width: 71px;
+  height: 40px;
+  overflow: hidden;
+  background: #000;
+}
+.type-badge.youtube.has-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .file-row.pending { opacity: 0.7; }
 
 .file-meta { min-width: 0; }
@@ -236,6 +249,16 @@ code {
 
 .file-controls { display: flex; align-items: center; gap: 8px; }
 .file-controls .arrow { color: var(--muted); font-size: 13px; }
+.file-controls .arrow.conv {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
 
 select {
   font: inherit;

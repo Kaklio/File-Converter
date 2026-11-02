@@ -44,7 +44,7 @@ renaming `malware.exe` to `video.mp4` is rejected before anything runs.
   then converted with the same ffmpeg targets.
 - **Client** (`src/`, `shared/`) — vanilla JS UI, bundled with `bun build`.
   Documents, images, archives and text convert entirely in the browser
-  (mammoth, jsPDF, html2canvas, marked, turndown, JSZip).
+  (docx-preview + pdf-lib/fontkit for Word layout and vector text, mammoth, jsPDF, html2canvas, marked, turndown, JSZip).
 - A single result downloads directly; multiple results are zipped automatically.
 
 ## Adding a conversion
