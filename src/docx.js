@@ -404,14 +404,80 @@ function pickFace(faces, cs) {
   const weight = cleanWeight(cs.fontWeight);
   const style = /italic|oblique/i.test(cs.fontStyle || "") ? "italic" : "normal";
   const same = faces.filter((f) => f.family.toLowerCase() === family);
+  if (!same.length) return null;
   return (
     same.find((f) => f.weight === weight && f.style === style) ||
     same.find((f) => f.weight === weight) ||
     same.find((f) => f.style === style) ||
-    same[0] ||
-    faces.find((f) => f.weight === "normal" && f.style === "normal") ||
-    faces[0]
+    same[0]
   );
+}
+
+const SERIF_FAMILY =
+  /times|serif|georgia|garamond|cambria|constantia|palatino|book antiqua|liberation serif|dejavu serif/i;
+
+function standardFontFor(family, weight, style) {
+  const bold = weight === "bold";
+  const italic = style === "italic";
+  if (SERIF_FAMILY.test(family || "")) {
+    if (bold) return italic ? StandardFonts.TimesRomanBoldItalic : StandardFonts.TimesRomanBold;
+    return italic ? StandardFonts.TimesRomanItalic : StandardFonts.TimesRoman;
+  }
+  if (bold) return italic ? StandardFonts.HelveticaBoldOblique : StandardFonts.HelveticaBold;
+  return italic ? StandardFonts.HelveticaOblique : StandardFonts.Helvetica;
+}
+
+// A word can be broken across lines (hyphenation or word wrapping). Chrome
+// returns one rect per fragment, so split the word at the line boundary and
+// draw each fragment at its own position instead of replaying the whole word.
+function splitWordFragments(node, word, start) {
+  const fullRange = document.createRange();
+  fullRange.setStart(node, start);
+  fullRange.setEnd(node, start + word.length);
+  const fullRects = Array.from(fullRange.getClientRects()).filter((r) => r.width >= 0.5 && r.height >= 1);
+  if (fullRects.length <= 1) return [{ text: word, rects: fullRects }];
+  if (new Set(fullRects.map((r) => Math.round(r.top * 2))).size <= 1) {
+    return [{ text: word, rects: fullRects }];
+  }
+
+  const chars = [];
+  for (let i = 0; i < word.length; ) {
+    const len = word.codePointAt(i) > 0xffff ? 2 : 1;
+    chars.push({ start: i, end: i + len });
+    i += len;
+  }
+  const tops = chars.map((ch) => {
+    const range = document.createRange();
+    range.setStart(node, start + ch.start);
+    range.setEnd(node, start + ch.end);
+    let best = null;
+    for (const r of range.getClientRects()) {
+      if (r.height < 1) continue;
+      if (!best || r.width > best.width) best = r;
+    }
+    return best ? Math.round(best.top * 2) : null;
+  });
+  const fallbackTop = tops.find((t) => t != null);
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] == null) tops[i] = i > 0 ? tops[i - 1] : fallbackTop;
+  }
+  if (fallbackTop == null) return [{ text: word, rects: fullRects }];
+
+  const fragments = [];
+  let groupStart = 0;
+  for (let i = 1; i <= chars.length; i++) {
+    if (i < chars.length && tops[i] === tops[groupStart]) continue;
+    const from = chars[groupStart].start;
+    const to = chars[i - 1].end;
+    const text = word.slice(from, to);
+    const range = document.createRange();
+    range.setStart(node, start + from);
+    range.setEnd(node, start + to);
+    const rects = Array.from(range.getClientRects()).filter((r) => r.width >= 0.5 && r.height >= 1);
+    if (text.trim() && rects.length) fragments.push({ text, rects });
+    groupStart = i;
+  }
+  return fragments.length ? fragments : [{ text: word, rects: fullRects }];
 }
 
 // Map every word of visible text to its line-box rect, baseline and styling so
@@ -430,6 +496,9 @@ function collectTextRuns(el, faces, metricsByKey) {
     if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") continue;
     const sizePx = parseFloat(cs.fontSize);
     if (!(sizePx > 0)) continue;
+    const family = familyOf(cs);
+    const weight = cleanWeight(cs.fontWeight);
+    const style = /italic|oblique/i.test(cs.fontStyle || "") ? "italic" : "normal";
     const face = pickFace(faces, cs);
     const metrics = face ? metricsByKey.get(face.key) : null;
     const color = parseColorValue(cs.color);
@@ -443,29 +512,19 @@ function collectTextRuns(el, faces, metricsByKey) {
     let match;
     const words = [];
     while ((match = wordRe.exec(text))) {
-      const range = document.createRange();
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
-      const rects = Array.from(range.getClientRects()).filter((r) => r.width >= 0.5 && r.height >= 1);
-      if (rects.length) words.push({ text: match[0], rects });
+      words.push(...splitWordFragments(node, match[0], match.index));
     }
-    for (let i = 0; i < words.length; i++) {
-      let rects = words[i].rects;
-      // A range for a single word should sit on one line box; if the browser
-      // returns fragments from different lines, keep the one on the line shared
-      // with the neighbouring word so glyphs are never drawn twice.
-      if (rects.length > 1 && new Set(rects.map((r) => Math.round(r.top))).size > 1) {
-        const neighbor = words[i + 1] || words[i - 1];
-        const refTop = neighbor ? neighbor.rects[0].top : rects[0].top;
-        rects = [rects.slice().sort((a, b) => Math.abs(a.top - refTop) - Math.abs(b.top - refTop))[0]];
-      }
-      for (const r of rects) {
+    for (const fragment of words) {
+      for (const r of fragment.rects) {
         const ascPx = metrics ? metrics.asc * sizePx : r.height * 0.8;
         const descPx = metrics ? metrics.desc * sizePx : r.height * 0.2;
         const baseline = r.top - root.top + (r.height - ascPx - descPx) / 2 + ascPx;
         runs.push({
-          word: words[i].text,
+          word: fragment.text,
           face,
+          family,
+          weight,
+          style,
           href,
           color,
           underline,
@@ -607,7 +666,7 @@ export async function docxToPdf(file, onProgress = () => {}) {
     const pdfDoc = await PDFDocument.create();
     pdfDoc.registerFontkit(fontkit);
     const embedded = new Map();
-    let fallbackFont = null;
+    const fallbackFonts = new Map();
 
     const getFont = async (face) => {
       if (!face) return null;
@@ -621,9 +680,10 @@ export async function docxToPdf(file, onProgress = () => {}) {
       embedded.set(face.key, font);
       return font;
     };
-    const getFallbackFont = async () => {
-      if (!fallbackFont) fallbackFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      return fallbackFont;
+    const getFallbackFont = async (run) => {
+      const name = standardFontFor(run.family, run.weight, run.style);
+      if (!fallbackFonts.has(name)) fallbackFonts.set(name, await pdfDoc.embedFont(name));
+      return fallbackFonts.get(name);
     };
 
     let done = 0;
@@ -658,7 +718,7 @@ export async function docxToPdf(file, onProgress = () => {}) {
 
           for (const run of runs) {
             if (run.baseline < y0 || run.baseline >= y1) continue;
-            const font = (await getFont(run.face)) || (await getFallbackFont());
+            const font = (await getFont(run.face)) || (await getFallbackFont(run));
             if (!font) continue;
             const size = run.sizePx * PDF_PX;
             const x = run.x * PDF_PX;

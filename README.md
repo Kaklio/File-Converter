@@ -7,7 +7,7 @@ on your machine and downloaded straight back.
 
 ```bash
 bun install
-bun run start        # = build frontend + start server → http://localhost:3000
+bun run start        # = build frontend + start server → http://localhost:41783
 ```
 
 Other scripts:

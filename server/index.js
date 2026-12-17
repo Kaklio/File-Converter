@@ -4,7 +4,7 @@ import { validateInput, FORMATS } from "../shared/detect.js";
 import { MEDIA_TARGETS, convertMedia } from "./media.js";
 import { isYouTubeUrl, ytdlpAvailable, getVideoInfo, downloadVideo } from "./youtube.js";
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 41783;
 const PUBLIC_DIR = path.resolve(import.meta.dir, "..", "public");
 const TMP_DIR = path.resolve(import.meta.dir, ".tmp");
 const JOB_TTL_MS = 30 * 60 * 1000;

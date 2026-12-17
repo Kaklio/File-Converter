@@ -1,0 +1,18 @@
+# Stop the Convertly server (PowerShell)
+$conn = Get-NetTCPConnection -LocalPort 41783 -State Listen -ErrorAction SilentlyContinue
+if ($conn) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId = $($conn.OwningProcess)"
+    $ids = @()
+    while ($p -and $p.Name -eq 'bun.exe') {
+        $ids += $p.ProcessId
+        if ($p.CommandLine -match 'run start') { break }
+        $p = Get-CimInstance Win32_Process -Filter "ProcessId = $($p.ParentProcessId)" -ErrorAction SilentlyContinue
+    }
+    $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+}
+
+# Optional: stop it from starting at the next logon
+Disable-ScheduledTask -TaskName 'Convertly Startup'
+
+# Optional: turn auto-start back on
+Enable-ScheduledTask -TaskName 'Convertly Startup'

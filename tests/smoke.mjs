@@ -4,7 +4,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const BASE = process.env.BASE_URL || "http://localhost:3000";
+const BASE = process.env.BASE_URL || "http://localhost:41783";
 const FIX = process.env.FIXTURES || "C:\\Users\\Aoun\\AppData\\Local\\Temp\\opencode\\fctest";
 const OUT = path.join(FIX, "downloads");
 fs.mkdirSync(OUT, { recursive: true });

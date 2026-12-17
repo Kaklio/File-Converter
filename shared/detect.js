@@ -181,6 +181,9 @@ export function sniff(head, filename = "") {
     const brand = ascii(b, 8, 4);
     if (brand === "M4A " || brand === "M4B ") return { format: "m4a", text: false };
     if (brand.startsWith("qt")) return { format: "mov", text: false };
+    // M4A files commonly carry the generic MP4 brands (mp42/mp41/isom), so
+    // fall back to the extension when the container cannot tell them apart.
+    if (extFmt === "m4a" || extFmt === "mov") return { format: extFmt, text: false };
     return { format: "mp4", text: false };
   }
 
